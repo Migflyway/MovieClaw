@@ -131,6 +131,12 @@ class DriveLoginView(BaseModel):
     created: bool = Field(description="confirmed 时：是新账号（否则是重新登录了已有账号）")
 
 
+class DriveShareReceivePayload(BaseModel):
+    share_url: str = Field(description="115 分享链接")
+    receive_code: str = Field(default="", description="分享访问码")
+    dir_id: str = Field(default="0", description="目标目录 id；默认网盘根目录")
+
+
 class DriveDirView(BaseModel):
     """目录选择器里的一个子目录。"""
 

@@ -120,6 +120,22 @@ class RemoteDriveBackend(dv.DriveBackend):
     async def stat(self, account: dv.DriveAccount, remote_id: str) -> dv.RemoteFile:
         return dv.remote_file_from(await self._call("stat", {"remote_id": remote_id}, account))
 
+    async def receive_share(
+        self,
+        account: dv.DriveAccount,
+        share_url: str,
+        receive_code: str = "",
+        dir_id: str = "0",
+    ) -> dict[str, Any]:
+        return dict(
+            await self._call(
+                "receive_share",
+                {"share_url": share_url, "receive_code": receive_code, "dir_id": dir_id},
+                account,
+            )
+            or {}
+        )
+
     async def direct_link(
         self, account: dv.DriveAccount, remote_id: str, user_agent: str
     ) -> dv.DirectLink:

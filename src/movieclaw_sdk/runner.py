@@ -1152,6 +1152,13 @@ class Runner:
             elif method == "stat":
                 item = await backend.stat(account, args["remote_id"])
                 envelope["value"] = dv.remote_file_dict(item)
+            elif method == "receive_share":
+                envelope["value"] = await backend.receive_share(
+                    account,
+                    args["share_url"],
+                    args.get("receive_code", ""),
+                    args.get("dir_id", "0"),
+                )
             elif method == "direct_link":
                 link = await backend.direct_link(account, args["remote_id"], args["user_agent"])
                 envelope["value"] = dv.link_dict(link)

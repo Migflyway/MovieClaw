@@ -517,6 +517,16 @@ class DriveBackend:
         """一个文件的大小与哈希；不存在抛 ``NotFound``。"""
         raise NotImplementedError
 
+    async def receive_share(
+        self,
+        account: DriveAccount,
+        share_url: str,
+        receive_code: str = "",
+        dir_id: str = "0",
+    ) -> dict[str, Any]:
+        """把一个分享链接转存到账号目录，返回网盘确认的结果。不存在或失效抛 NotFound。"""
+        raise NotImplementedError
+
     async def direct_link(
         self, account: DriveAccount, remote_id: str, user_agent: str
     ) -> DirectLink:
@@ -535,8 +545,9 @@ DRIVE_BACKENDS: RegistryKey[DriveBackend] = RegistryKey(
     # 1.1：stat / direct_link（取流）；1.2：list_dir / list_tree / changes（纳管）；
     # 1.3：ensure_dir / begin_upload / upload_part / finish_upload（上传）；1.4：delete；
     # 1.5：Login.form / login_with_form（填表登录）；1.6：RemoteTree.path（被列目录的路径链）；
-    # 1.7：只读后端（writable=False 真正可用）、DirectLink.headers、Capabilities.recheck_hours
-    version="1.7",
+    # 1.7：只读后端（writable=False 真正可用）、DirectLink.headers、Capabilities.recheck_hours；
+    # 1.8：receive_share（接收分享链接）
+    version="1.8",
     stability=Stability.EXPERIMENTAL,
     schema=DriveBackend,
     doc="网盘存储后端：插件贡献一家网盘的协议实现（登录、文件操作），主程序负责账号、调度与界面",

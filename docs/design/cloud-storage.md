@@ -540,6 +540,7 @@ strm 的那些规则（不探规格、不挑字幕）也是为「没有规格和
 | `upload(dir_id, name, source, resume_state, on_state, on_progress)` | 真传，断点续传 |
 | `stat(remote_id)` | 大小、哈希、名字（核验、对账） |
 | `direct_link(remote_id, user_agent)` | 地址、可复用秒数；可带请求头（契约 1.7），带请求头或内网地址的一律家里转发，不 302 |
+| `receive_share(share_url, receive_code, dir_id)`（契约 1.8） | 由后端校验分享并将其接收到账号目录；由宿主调度限速、预算与写权限 |
 | `move` / `rename` / `delete(remote_ids)` | 删除有回收站就进回收站；也用来删掉上次传的旁车文件旧版本（§5.5） |
 
 插件拿不到数据库、拿不到别的账号；本地文件只能经宿主给的读取器（或路径授权的只读库根）读。

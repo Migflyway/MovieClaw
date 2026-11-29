@@ -661,7 +661,7 @@
     },
     "kind": "registry",
     "stability": "experimental",
-    "version": "1.7"
+    "version": "1.8"
   },
   "host-ops": {
     "doc": "宿主操作：插件以自己的身份调用本进程的 OpenAPI 操作（按操作授权）",

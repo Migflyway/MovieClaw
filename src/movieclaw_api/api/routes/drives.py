@@ -43,6 +43,7 @@ from movieclaw_api.schemas.drives import (
     DriveLoginSpecView,
     DriveLoginView,
     DriveSettingsPayload,
+    DriveShareReceivePayload,
     DriveSettingsView,
     DriveStatusView,
 )
@@ -301,6 +302,34 @@ async def list_dirs(
             )
         )
     return ok(views)
+
+
+@router.post(
+    "/accounts/{account_id}/receive-share",
+    response_model=ApiResponse[dict],
+    summary="把一个网盘分享链接转存到账号目录",
+    operation_id="drives.accounts.receive_share",
+    openapi_extra={"x-cli-dangerous": "confirm"},
+)
+async def receive_share(
+    account_id: int, payload: DriveShareReceivePayload
+) -> ApiResponse[dict]:
+    try:
+        result = await gateway.call(
+            account_id,
+            "receive_share",
+            priority=gateway.Priority.BACKGROUND,
+            share_url=payload.share_url,
+            receive_code=payload.receive_code,
+            dir_id=payload.dir_id,
+        )
+    except BackendUnavailable as exc:
+        raise ConflictException(**exception_fields(exc)) from exc
+    except dv.NotFound as exc:
+        raise NotFoundException(**exception_fields(exc)) from exc
+    except dv.DriveError as exc:
+        raise BadRequestException(**exception_fields(exc)) from exc
+    return ok(result)
 
 
 @router.delete(
