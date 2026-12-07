@@ -162,6 +162,15 @@ def _owned(entry_dir: Path, own_files: list[Path], cache: dict) -> bool:
     return all(name in own or Path(name).suffix not in SCAN_VIDEO_EXTS for name in listing)
 
 
+def artwork_names(kind: str = "poster") -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """某种图的候选名：``(文件自己的 sidecar 后缀, 目录级文件名)``。
+
+    网盘那边的找图（``library/cloud_artwork``）用同一份规则，不得另写一套——
+    “本地目录里的 poster.jpg”与“网盘目录里的 poster.jpg”必须是同一张。
+    """
+    return _KINDS[kind]
+
+
 def find_artwork(
     entry_dir: Path,
     kind: str,

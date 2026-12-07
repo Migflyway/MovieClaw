@@ -369,9 +369,14 @@ async def _scrape(
         _phase("library.scrape.phase.readNfo")
         await reread_local_nfo(media_item_id)
         _phase("library.scrape.phase.cover")
+        from movieclaw_api.services.library import cloud_artwork
         from movieclaw_api.services.library.thumbs import ensure_local_assets
 
         await ensure_local_assets(media_item_id, force=force)
+        # 只在网盘上的条目没有本地视频可抓帧：封面是网盘目录里那张 poster.jpg。用户点了一次
+        # 「刷新」，就当场取一次（``Priority.USER``，与上面的重读 NFO 同一口径），不等后台；
+        # 本地有字节的条目在这里什么也不做
+        await cloud_artwork.refresh_item_poster(media_item_id)
         return True
     _phase("library.scrape.phase.fetch")
     async with db.session() as session:
@@ -1479,7 +1484,13 @@ async def reread_local_nfo(media_item_id: int) -> bool:
 
     只处理本地内容库（能力档案 ``scraped=False``）里的非原盘文件：影视库里的临时
     本地条目该走「修正识别结果」，原盘没有 sidecar NFO。返回是否读到并写回了 NFO。
+
+    ``local_bytes`` 为假的行（纳管、上传后释放了本地）在宿主上没有字节：同名 NFO 从
+    网盘取一次（``library/cloud_sidecar``）。这是用户的一次明确动作，取一次就够——批量
+    补齐走 ``library/nfo_backfill.backfill_cloud_nfo``，不在请求这条路上重复下载。
     """
+    from movieclaw_api.services.drives import gateway
+    from movieclaw_api.services.library import cloud_sidecar
     from movieclaw_api.services.library.local_identity import build_local_identity
     from movieclaw_api.services.library.nfo import read_local_sidecar
     from movieclaw_api.services.library.profile import profile_of
@@ -1501,7 +1512,18 @@ async def reread_local_nfo(media_item_id: int) -> bool:
             if profile_of(library).scraped or (row.container or "") in DISC_CONTAINERS:
                 continue
             file = Path(row.file_path)
-            nfo = await asyncio.to_thread(read_local_sidecar, file.with_suffix(".nfo"))
+            nfo = (
+                await asyncio.to_thread(read_local_sidecar, file.with_suffix(".nfo"))
+                if row.local_bytes
+                else (
+                    await cloud_sidecar.read(
+                        session,
+                        row,
+                        cloud_sidecar.ListingCache(),
+                        priority=gateway.Priority.USER,
+                    )
+                ).nfo
+            )
             if nfo is None:
                 continue
             root = next(
@@ -1516,6 +1538,7 @@ async def reread_local_nfo(media_item_id: int) -> bool:
                 spec=None,
                 is_disc=False,
                 scraped=False,
+                nfo=nfo,
             )
             if not nfo.release_date:
                 identity.release_date = None

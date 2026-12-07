@@ -358,6 +358,26 @@ DATA_DIRS: tuple[DataDir, ...] = (
         busy=_running_subtitle_jobs,
     ),
     DataDir(
+        key="cache.cloud_artwork",
+        # i18n-ignore: source default of settings.storage.directories.*
+        title="网盘条目封面",
+        # i18n-ignore: source default of settings.storage.directories.*
+        summary="网盘上条目目录里 poster.jpg 的本地副本",
+        description=(
+            # i18n-ignore: source default of settings.storage.directories.*
+            "只有网盘上有字节的条目，海报和视频一起放在网盘目录里（刮削插件把海报写成"
+            "同名 NFO 旁边的 poster.jpg）。后台把这张图取一次存到本地，详情页与 Jellyfin "
+            "图片接口只读这份副本，打开条目时不去访问网盘。清空后已缓存的封面消失，后台会按"
+            "网盘账号的预算慢慢重新取；没有封面的条目不受影响（照旧用 TMDB 图或占位图）。"
+        ),
+        default="data/cache/cloud-artwork",
+        resolve=lambda s: Path(s.cloud_artwork_dir),
+        group=Group.CACHE,
+        rebuild_cost=RebuildCost.EXPENSIVE,
+        clearable=True,
+        orphans=_orphans_by_id("LibraryFile"),
+    ),
+    DataDir(
         key="cache.trickplay",
         # i18n-ignore: source default of settings.storage.directories.*
         title="进度条预览图",

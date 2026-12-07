@@ -621,10 +621,19 @@ def read_local_sidecar(nfo_path: Path) -> LocalNfo | None:
         text = nfo_path.read_text(encoding="utf-8", errors="ignore")
     except OSError:
         return None
+    return parse_local_sidecar(text, name=nfo_path.name)
+
+
+def parse_local_sidecar(text: str, *, name: str = "") -> LocalNfo | None:
+    """``read_local_sidecar`` 的解析部分：已经拿到 NFO 正文时用它。
+
+    网盘上的 NFO（``services/library/cloud_sidecar``）取回的是字节而不是本地文件，
+    两处共用同一份解析，字段口径不会分叉。``name`` 只用于 ``nfo_name`` 与日志。
+    """
     root = _parse_xml(text)
     if root is None:
         return None
-    nfo = LocalNfo(nfo_name=nfo_path.name)
+    nfo = LocalNfo(nfo_name=name)
     nfo.title = (
         _first_text(root, "title") or _first_text(root, "name") or _first_text(root, "localtitle")
     )

@@ -1186,5 +1186,26 @@
   },
   "scheduledTasks.catalog.llmCatalogRefreshDescription": {
     "sourceHash": "563a43741094355b14f81cf12dc6a4206a47187356c6493acc005002d072ae73"
+  },
+  "scheduledTasks.catalog.backfillCloudNfoTitle": {
+    "sourceHash": "d00223afe42999a1d5ba59f5afae8ae2a9995aa3d08da6c4ad5fcef10ddda95d"
+  },
+  "scheduledTasks.catalog.backfillCloudNfoDescription": {
+    "sourceHash": "a8d8114839c43f2565dc1b0d441f5a0450071c8de069823f9d18b96274bf5857"
+  },
+  "scheduledTasks.catalog.backfillCloudArtworkTitle": {
+    "sourceHash": "a6d0a333e8a7560b494bf8188c30f5de0bc30c7ef7bd4fec18a7671be926ec04"
+  },
+  "scheduledTasks.catalog.backfillCloudArtworkDescription": {
+    "sourceHash": "fdd8d9fb1d9f4cbac6bd89fe32600bed94a74f4e32f8e3c031feebdaa03b5c72"
+  },
+  "storage.directories.cacheCloudArtworkTitle": {
+    "sourceHash": "adfdff994e8d174523c79bf17daa543d0d3236cd87c6af61ad5424769bc38e13"
+  },
+  "storage.directories.cacheCloudArtworkSummary": {
+    "sourceHash": "a53166bfdbca2ce87263c9da6c134133ab1f71309c9f4a118844a31a32235616"
+  },
+  "storage.directories.cacheCloudArtworkDescription": {
+    "sourceHash": "7571bdba44aff4f53c7da4d1e11a4c2d21a280dfaa180a35d8bf027a71dc87de"
   }
 }

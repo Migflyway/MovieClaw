@@ -114,14 +114,16 @@ def build_local_identity(
     evidence: LocalEvidence | None = None,
     is_disc: bool = False,
     scraped: bool,
+    nfo: LocalNfo | None = None,
 ) -> LocalIdentity:
     """（线程池内运行，含磁盘 IO）本地识别：sidecar NFO → 解析证据 → 文件名。
 
     ``scraped``：所在库是否有外部识别链（能力档案 ``profile.scraped``）。
     本地内容库一文件一条目、标题取文件名；影视库的临时身份按作品目录分组。
+    ``nfo``：已经解析好的 sidecar NFO（只在网盘上的文件由调用方从网盘取回并
+    解析，本地读不到）；不传就读文件旁边那个同名文件。
     """
-    nfo: LocalNfo | None = None
-    if not is_disc:
+    if nfo is None and not is_disc:
         nfo = read_local_sidecar(file.with_suffix(".nfo"))
     title_from_nfo = bool(nfo and nfo.title)
     dirs = entry_dirs(root, file) if scraped else []

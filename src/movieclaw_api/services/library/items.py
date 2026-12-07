@@ -11,7 +11,8 @@
 2. **本地美术图定位** ``local_item_artwork``：条目目录下按 Kodi/Jellyfin 惯例
    命名的图片文件（规则只在 ``artwork.py`` 维护一份，Jellyfin 图片接口与
    本地条目的资产生成同源）；找到即由 /libraries/.../artwork 接口直接回吐，
-   没有时前端退回 TMDB 图床。
+   没有时前端退回 TMDB 图床。只在网盘上的条目没有目录可列，只读后台取好的
+   封面缓存（``library/cloud_artwork``）——请求链路上绝不联网。
 3. **真实删除** ``delete_item_files``：条目详情页「删除」的语义是**从磁盘
    彻底删除**（与其他一切"只删台账"的接口截然相反）——整个条目目录
    （视频+NFO+海报+字幕）一起清掉，不留刮削残渣。唯一的克制：目录里
@@ -2885,6 +2886,10 @@ def local_item_artwork(
     决定是否进线程池。
 
     ``media_kind`` 来自条目身份，剧集海报不接受分集 sidecar。
+
+    只在网盘上的条目（``local_bytes`` 为假）在宿主上没有目录可列：它们的封面由
+    后台回填取进缓存目录（``library/cloud_artwork``），这里只读那份缓存——
+    **命中就返回，没有就返回空，绝不在请求里联网**（详情页、Jellyfin 图片接口都等不起）。
     """
     paths = [Path(row.file_path) for row in files]
     entry_dirs = resolve_entry_dirs(roots, files) or list(dict.fromkeys(p.parent for p in paths))
@@ -2894,6 +2899,10 @@ def local_item_artwork(
         art = find_local_artwork(entry, kind, paths, media_kind=media_kind, cache=cache)
         if art is not None:
             return art
+    if kind == "poster":
+        from movieclaw_api.services.library.cloud_artwork import cached_poster
+
+        return cached_poster(files)
     return None
 
 

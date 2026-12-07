@@ -235,6 +235,29 @@ strm 不废弃：外部工具生成的 strm 照旧能导入、能播放（strm-p
   自动清理缺失记录仍可清掉网盘上确实没了的行，留下的纳管副本记录在下次列举时清掉。
 - **库配置**：`cloud_folders` 整体覆盖、不传不改动；同一目录（含上下层）只能在一个库里；账号被库用着时不能删。
   拿掉目录只删台账（文件、副本、没有文件了的条目），不动网盘。
+- **云条目读网盘上的 NFO（2026-12-02）**：只在网盘上的条目此前只能拿文件名当标题——把 NFO 写进网盘的插件
+  （av-subscribe 一类）白写了。现在由定时任务 `backfill_cloud_nfo`（`services/library/nfo_backfill.py`，与
+  `backfill_nfo_absorption` 同形：每轮 `_CLOUD_BATCH` 条、5 分钟一轮、判据是 `media_metadata.nfo_fingerprint IS NULL`、
+  跑完自然停）按台账行的副本去**同一云端目录**找同名 `.nfo`（`list_tree`，同一文件夹一轮只列一次），用
+  `direct_link` 取一次（限 2 MB、10/30 秒超时），交给既有的本地身份链路（`build_local_identity` → 标题/年份/简介
+  升级）吸收；指纹写 `cloud:<remote_id>:<size>:<sha1>`，目录里确实没有 NFO 的写空串（「查过、没有」）。读不到只记
+  退避、**不写指纹**，退化回文件名标题。频率完全交给账号的 `qps` 与每日预算（`Priority.BACKGROUND`，后台 70% 闸），
+  不自带并发或阈值；条目不缓存字节，用户点「刷新元数据」时（`reread_local_nfo`，`Priority.USER`）再取一次。
+  TMDB 识别链未动：NFO 只在建本地身份时参与。
+- **云条目的封面（2026-12-03）**：海报也和视频一起躺在网盘目录里（av-subscribe 写在同名 NFO 旁边的
+  `poster.jpg`，真机 SIRO-5779 那张 302 KB），而图片不能像元数据那样在请求里现取。照字幕抽出的形状拆成两半：
+  后台任务 `backfill_cloud_artwork`（`services/library/cloud_artwork.py`，与 `backfill_cloud_nfo` 同形：每轮
+  `_ART_BATCH`=20 条、5 分钟一轮、`Priority.BACKGROUND` + 70% 后台闸）按台账行的副本在**同一云端目录**里找
+  封面（`artwork.py` 的同一份命名规则：`<主干>.jpg` / `-poster` / `-folder` 等 sidecar 优先，目录级
+  `poster.jpg` / `folder.jpg` 只在目录里没有别的条目时才认），`direct_link` 取一次（限 8 MB），落进
+  `data/cache/cloud-artwork/{file_id}.<ext>`，旁边 `{file_id}.json` 记 `remote_id:size:sha1` 指纹；请求链路
+  `local_item_artwork` 只读这份缓存（`cloud_artwork.cached_poster`，纯磁盘、无网络、无 await），命中即返回、
+  没有立即返回空。没有封面就什么都不写（海报可能后补），只在进程内存里退避（没有封面最长 3 天后再看，取不到
+  按 1 小时～3 天递增）；用户点「刷新元数据」时（`refresh_item_poster`，`Priority.USER`）当场取一次。取到的封面
+  同时镜像进库内图片资产（`data/metadata/images/{item_id}/poster.jpg` + `media_metadata.poster_file`，见
+  `cloud_artwork.publish_asset`）：海报墙、合集封面与 Jellyfin 的 primary 层只读资产路径，光有缓存那只够详情页。
+  用户选过海报（`poster_locked` 或指向别的资产）时镜像不覆盖。缓存目录登记在 `services/storage/registry.py`
+  （`cache.cloud_artwork`，`orphans` 按 `library_file` id 判），清理由宿主既有机制负责。
 - **这一期没做**：主根放在网盘（选择器不给「设为主根」，接口字段已在）随上传一起做（PR 4）；只在网盘上的文件，文件区
   先不给单个删除按钮，删除语义随 PR 6。
 

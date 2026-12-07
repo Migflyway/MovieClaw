@@ -196,6 +196,12 @@ class Settings(BaseSettings):
     subtitle_gen_cache_dir: str = Field(
         default="./data/cache/subtitle_gen", alias="MOVIECLAW_SUBTITLE_GEN_CACHE_DIR"
     )
+    # 只在网盘上的条目的封面（cloud-storage.md §4.5）：刮削插件把海报和视频一起放在网盘
+    # 目录里（av-subscribe 写的是同名 NFO 旁边的 poster.jpg）。后台取一次落到这里，详情页与
+    # Jellyfin 图片接口只读这份副本，打开条目不访问网盘。按 library_file.id 命名。
+    cloud_artwork_dir: str = Field(
+        default="./data/cache/cloud-artwork", alias="MOVIECLAW_CLOUD_ARTWORK_DIR"
+    )
 
     # ------------------------------------------------------------------
     # 配置加密主密钥（保护 app_setting / 站点凭据中的敏感字段）

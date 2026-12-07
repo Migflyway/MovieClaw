@@ -90,7 +90,11 @@
       "backfillUpgradeSnapshotsTitle": "Backfill upgrade baselines",
       "backfillUpgradeSnapshotsDescription": "Fill quality snapshots for previously ingested units in subscriptions referenced by rule sets with upgrade targets. These snapshots are the baseline for upgrade comparisons. Runs gradually in database-only batches and becomes a no-op when complete.",
       "llmCatalogRefreshTitle": "Update model catalog",
-      "llmCatalogRefreshDescription": "Fetches the latest model list from each model provider and refreshes model parameters from models.dev. Skips anything updated within the last 24 hours, and does nothing when no model provider is connected."
+      "llmCatalogRefreshDescription": "Fetches the latest model list from each model provider and refreshes model parameters from models.dev. Skips anything updated within the last 24 hours, and does nothing when no model provider is connected.",
+      "backfillCloudNfoTitle": "Cloud item NFO backfill",
+      "backfillCloudNfoDescription": "Absorbs the NFO sitting next to videos that only exist on the drive into the library records: until now those items could only take the file name as their title, so scraping results written to the drive (title, overview, year) were wasted. Each item is fetched once and fingerprinted, so nothing is downloaded again; items without an NFO are marked as checked and left alone. Runs within the drive account's rate limit and daily budget, and stops by itself once everything is covered.",
+      "backfillCloudArtworkTitle": "Cloud item artwork backfill",
+      "backfillCloudArtworkDescription": "Videos that only exist on the drive keep their poster next to them on the drive (a poster.jpg written by the scraper plugin), and the host has no bytes of it, so details pages could only show the TMDB image or a placeholder. This task fetches each poster once into a local cache in the background; after that, opening an item reads local files only and never touches the drive. Items without a poster get no permanent marker (one may be added later), only an in-memory backoff, and the work stays within the drive account's rate limit and daily budget."
     }
   },
   "ai": {
@@ -224,7 +228,10 @@
       "configDescription": "Settings files that must be read outside the database, such as the public port.",
       "secretKeyTitle": "Configuration encryption key",
       "secretKeySummary": "Master key protecting sensitive configuration",
-      "secretKeyDescription": "The master key protects sensitive settings such as site credentials. Deleting it makes all encrypted values permanently unrecoverable."
+      "secretKeyDescription": "The master key protects sensitive settings such as site credentials. Deleting it makes all encrypted values permanently unrecoverable.",
+      "cacheCloudArtworkTitle": "Cloud item artwork",
+      "cacheCloudArtworkSummary": "Local copies of poster.jpg from cloud item folders",
+      "cacheCloudArtworkDescription": "Items that only exist on the drive keep their poster next to the video on the drive (the scraper plugin writes a poster.jpg beside the same-named NFO). This task fetches each poster once into local storage; details pages and the Jellyfin image API read only that copy, so opening an item never touches the drive. Clearing the cache removes the cached posters, and the background task refetches them within the drive account's budget; items without a poster are unaffected (they keep using the TMDB image or a placeholder)."
     },
     "computeFailed": "Could not calculate data directory usage: {error}"
   },
