@@ -304,7 +304,7 @@ def pick_poster(
     media_kind: str,
     other_dirs: set[str],
 ) -> cloud_sidecar.RemoteNfo | None:
-    """一次整树列举里，这个视频的封面是哪一张（规则见 ``artwork.py``，不另写一套）。
+    """一次目录列举里，这个视频的封面是哪一张（规则见 ``artwork.py``，不另写一套）。
 
     - 文件自己的 sidecar（``<主干>-poster.jpg`` 等）精确匹配，永远优先；剧集海报
       不认分集 sidecar（与本地同一口径）；
@@ -337,7 +337,7 @@ def pick_poster(
 
 @dataclass
 class _Round:
-    """一轮里共享的东西：列举结果（同一文件夹只列一次）与目录归属表。
+    """一轮里共享的东西：列举结果（115 同一直属目录只列一次）与目录归属表。
 
     目录归属每个文件夹只查一次库：``{目录: 视频属于哪几个条目}``。用户点刷新时
     也用它，所以只活在一次调用里。

@@ -177,6 +177,14 @@ class _RemoteStore:
         return await self._api.scopes(key=key, entity=entity)
 
 
+class _RemoteDrivePathCache:
+    def __init__(self, runner: Runner) -> None:
+        self._runner = runner
+
+    def scoped(self, ctx: Any) -> ServiceProxy:
+        return self._runner.service("drive-path-cache")
+
+
 class _RemotePluginData:
     def __init__(self, runner: Runner) -> None:
         self._runner = runner
@@ -560,6 +568,7 @@ _SERVICE_PROXIES: dict[str, Callable[[Runner], Any]] = {
     "agent": _RemoteAgentService,
     "host-ops": _RemoteHostOps,
     "plugin-data": _RemotePluginData,
+    "drive-path-cache": _RemoteDrivePathCache,
     "plugin-health": _RemotePluginHealth,
     "plugin-routes": _RemotePluginRoutes,
     "plugin-callbacks": _RemoteCallbacks,
@@ -1120,6 +1129,8 @@ class Runner:
             elif method == "list_dir":
                 dirs = await backend.list_dir(account, args["dir_id"])
                 envelope["value"] = [dv.remote_dir_dict(d) for d in dirs]
+            elif method == "list_files":
+                envelope["value"] = dv.tree_dict(await backend.list_files(account, args["dir_id"]))
             elif method == "list_tree":
                 envelope["value"] = dv.tree_dict(await backend.list_tree(account, args["dir_id"]))
             elif method == "changes":

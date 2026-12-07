@@ -7,7 +7,7 @@
 这里做两件事：**按台账行找到网盘上的同名 ``.nfo``，取一次、解析出来**；以及给
 ``library/cloud_artwork`` 提供同一份列举与取字节的零件（海报缓存、请求链路只读缓存）。
 
-- **找不到用什么**：``list_tree``（``list_dir`` 只给子目录）。调用方在一轮里传入同一个
+- **找不到用什么**：``list_files``（只列视频的直属目录）。调用方在一轮里传入同一个
   ``ListingCache``，同一文件夹只列一次——NFO 回填每轮处理几十个条目，常常落在同一两个
   ``文件夹里。
 - **取字节**：``direct_link`` 拿服务器直链，``httpx`` 取回整份（限 2 MB、10/30 秒超时）。
@@ -34,6 +34,7 @@ from movieclaw_api.services.library.nfo import LocalNfo, parse_local_sidecar
 from movieclaw_db.models.library_cloud_folder import LibraryCloudFolder
 from movieclaw_db.models.library_file import LibraryFile
 from movieclaw_db.models.library_file_replica import REPLICA_VERIFIED, LibraryFileReplica
+from movieclaw_db.repositories.drive_account_repo import DriveAccountRepository
 from movieclaw_db.repositories.library_cloud_repo import LibraryCloudRepository
 from movieclaw_playback.credential_redirects import open_followed_stream
 from movieclaw_sdk import drives as dv
@@ -63,22 +64,12 @@ class RemoteNfo:
 
 @dataclass
 class ListingCache:
-    """一轮里的列举结果：``folder_id → 网盘路径（小写） → 文件``。
+    """单轮共享账号下的直属目录列表，按文件 ID 复用已经找到的父目录。"""
 
-    只活在一次任务执行里（不落盘、不过期）：一次回填的几十个条目常常落在同一两个文件夹，
-    每个文件夹只列一次就够。列失败也记（``None``），免得同一轮里为一个坏文件夹反复重试。
-    """
-
-    _files: dict[int, dict[str, RemoteNfo] | None] = field(default_factory=dict)
-
-    def remember(self, folder_id: int, files: dict[str, RemoteNfo] | None) -> None:
-        self._files[folder_id] = files
-
-    def contains(self, folder_id: int) -> bool:
-        return folder_id in self._files
-
-    def get(self, folder_id: int) -> dict[str, RemoteNfo] | None:
-        return self._files.get(folder_id)
+    directories: dict[tuple[int, str], dv.RemoteTree | None] = field(default_factory=dict)
+    parents: dict[tuple[int, str], str] = field(default_factory=dict)
+    backends: dict[int, str | None] = field(default_factory=dict)
+    legacy: dict[int, dict[str, RemoteNfo] | None] = field(default_factory=dict)
 
 
 def nfo_name_for(video_path: str) -> str:
@@ -89,7 +80,7 @@ def nfo_name_for(video_path: str) -> str:
 def pick_files(
     files: Iterable[dv.RemoteFile], *, display_path: str, account_id: int
 ) -> dict[str, RemoteNfo]:
-    """整树列举结果：``小写网盘路径 → 文件``（``RemoteFile`` 不带账号，这里补上）。
+    """目录列举结果：``小写网盘路径 → 文件``（``RemoteFile`` 不带账号，这里补上）。
 
     一次列举同时服务两种旁车：同名 NFO 与海报（``library/cloud_artwork``），所以这里
     不按扩展名过滤，由调用方按路径各取所需。
@@ -213,19 +204,70 @@ async def folder_listing(
     *,
     priority: gateway.Priority,
 ) -> tuple[LibraryCloudFolder | None, dict[str, RemoteNfo] | None]:
-    """台账行所在的网盘文件夹与它的整树列举（一轮里同一文件夹只列一次）。
-
-    NFO 与海报（``library/cloud_artwork``）共用这一份列举：两个任务在各自的一轮里
-    传自己的 ``ListingCache``，同一文件夹每轮只列一次。列不出来时第二个值为 None。
-    """
+    """按副本文件 ID 找父目录，只列直属文件，供本轮 NFO 和海报查找复用。"""
     folder = await folder_of(session, row, replica)
-    if folder is None or folder.id is None:
+    if folder is None or not replica.remote_path:
+        return folder, {}
+    account_id = replica.account_id
+    if account_id not in cache.backends:
+        account = await DriveAccountRepository(session).get(account_id)
+        cache.backends[account_id] = account.backend if account else None
+    if cache.backends[account_id] != "115":
+        if folder.id is None:
+            return folder, None
+        if folder.id not in cache.legacy:
+            try:
+                tree = await gateway.call(
+                    account_id, "list_tree", priority=priority, dir_id=folder.remote_dir_id
+                )
+                cache.legacy[folder.id] = pick_files(
+                    tree.files, display_path=folder.display_path, account_id=account_id
+                )
+            except Exception as exc:  # noqa: BLE001 -- 保持其他网盘的旁车行为
+                logger.warning("网盘旁车列举失败（%s）：%s", folder.display_path, exc)
+                cache.legacy[folder.id] = None
+        return folder, cache.legacy[folder.id]
+    file_key = (account_id, replica.remote_id)
+    directory = posixpath.dirname(replica.remote_path)
+    dir_id = cache.parents.get(file_key)
+    try:
+        if dir_id is None:
+            remote = await gateway.call(
+                account_id, "stat", priority=priority, remote_id=replica.remote_id
+            )
+            dir_id = remote.parent_id
+            if not dir_id:
+                return folder, {}
+            cache.parents[file_key] = dir_id
+        key = (account_id, dir_id)
+        if key not in cache.directories:
+            cache.directories[key] = await _list(account_id, dir_id, priority=priority)
+            if listing := cache.directories[key]:
+                cache.parents.update(
+                    ((account_id, file.remote_id), dir_id) for file in listing.files
+                )
+    except dv.NotFound:
+        return folder, {}
+    except Exception as exc:  # noqa: BLE001 -- 临时失败仍按失败退避
+        logger.warning("网盘旁车定位失败（%s）：%s", replica.remote_path, exc)
         return folder, None
-    if cache.contains(folder.id):
-        return folder, cache.get(folder.id)
-    files = await _list(folder, priority=priority)
-    cache.remember(folder.id, files)
-    return folder, files
+
+    listing = cache.directories[key]
+    if listing is None:
+        return folder, None
+    # 比对实时路径与台账。移动或改名后让对账先更新台账，避免串用旧目录的海报。
+    ids = [node.remote_id for node in listing.path]
+    if not ids or ids[-1] != dir_id or folder.remote_dir_id not in ids:
+        return folder, {}
+    relative = [node.name for node in listing.path[ids.index(folder.remote_dir_id) + 1 :]]
+    if posixpath.join(folder.display_path, *relative).rstrip("/") != directory.rstrip("/"):
+        return folder, {}
+    if not any(
+        file.remote_id == replica.remote_id and file.name == posixpath.basename(replica.remote_path)
+        for file in listing.files
+    ):
+        return folder, {}
+    return folder, pick_files(listing.files, display_path=directory, account_id=account_id)
 
 
 async def folder_of(
@@ -250,20 +292,15 @@ def _under(root: str, path: str) -> bool:
 
 
 async def _list(
-    folder: LibraryCloudFolder, *, priority: gateway.Priority
-) -> dict[str, RemoteNfo] | None:
-    """列一次文件夹（受账号限速与每日预算约束）；列不出来返回 None。"""
+    account_id: int, dir_id: str, *, priority: gateway.Priority
+) -> dv.RemoteTree | None:
     try:
-        tree = await gateway.call(
-            folder.account_id,
-            "list_tree",
-            priority=priority,
-            dir_id=folder.remote_dir_id,
-        )
-    except Exception as exc:  # noqa: BLE001 -- 列不出来就没有结论，原因记日志
-        logger.warning("网盘旁车列举失败（%s）：%s", folder.display_path, exc)
+        return await gateway.call(account_id, "list_files", priority=priority, dir_id=dir_id)
+    except dv.NotFound:
+        return dv.RemoteTree()
+    except Exception as exc:  # noqa: BLE001 -- 缓存本轮失败，避免同一目录反复请求
+        logger.warning("网盘旁车列举失败（%s）：%s", dir_id, exc)
         return None
-    return pick_files(tree.files, display_path=folder.display_path, account_id=folder.account_id)
 
 
 async def fetch_bytes(

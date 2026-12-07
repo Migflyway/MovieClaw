@@ -78,6 +78,9 @@ class RemoteDriveBackend(dv.DriveBackend):
         data = await self._call("list_dir", {"dir_id": dir_id}, account)
         return [dv.remote_dir_from(d) for d in data or ()]
 
+    async def list_files(self, account: dv.DriveAccount, dir_id: str) -> dv.RemoteTree:
+        return dv.tree_from(await self._call("list_files", {"dir_id": dir_id}, account))
+
     async def list_tree(self, account: dv.DriveAccount, dir_id: str) -> dv.RemoteTree:
         return dv.tree_from(await self._call("list_tree", {"dir_id": dir_id}, account))
 

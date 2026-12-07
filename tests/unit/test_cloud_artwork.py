@@ -135,9 +135,11 @@ def drive(monkeypatch):
 # ---------------------------------------------------------------------- 组装数据
 
 
-async def _library(db) -> tuple[int, int, int]:
+async def _library(db, *, backend: str = "fake") -> tuple[int, int, int]:
     async with db.session() as session:
-        account = DriveAccount(backend="fake", remote_user_id="u1", name="测试盘", credentials="{}")
+        account = DriveAccount(
+            backend=backend, remote_user_id="u1", name="测试盘", credentials="{}"
+        )
         session.add(account)
         await session.commit()
         library = await LibraryRepository(session).create(
@@ -635,3 +637,87 @@ async def test_manual_refresh_fetches_even_within_backoff(db, drive):
 
     assert await cloud_artwork.refresh_item_poster(item_id)
     assert (cloud_artwork.cache_dir() / f"{file_id}.jpg").is_file()
+
+
+async def test_115_backfill_lists_one_directory_for_twenty_items(db, drive, monkeypatch):
+    library_id, folder_id, account_id = await _library(db, backend="115")
+    files = []
+    file_ids = []
+    for i in range(20):
+        file_ids.append(
+            await _cloud_row(
+                db, library_id, folder_id, account_id, name=f"片名/{i}.mkv", remote_id=f"video-{i}"
+            )
+        )
+        files.append(dv.RemoteFile(remote_id=f"video-{i}", name=f"{i}.mkv", size=4_000))
+        files.append(
+            dv.RemoteFile(remote_id=f"poster-{i}", name=f"{i}-poster.jpg", size=len(_POSTER))
+        )
+        drive.bodies[f"poster-{i}"] = _POSTER
+    calls = []
+
+    async def call(_account_id, method, *, priority, **args):
+        calls.append((method, args))
+        if method == "stat":
+            return dv.RemoteFile(
+                remote_id=args["remote_id"], name="0.mkv", size=4_000, parent_id="42"
+            )
+        assert method == "list_files"
+        return dv.RemoteTree(
+            files=tuple(files),
+            path=(
+                dv.RemoteDir(remote_id=_FOLDER_DIR, name="电影"),
+                dv.RemoteDir(remote_id="42", name="片名"),
+            ),
+        )
+
+    monkeypatch.setattr(cloud_sidecar.gateway, "call", call)
+    await cloud_artwork.backfill_cloud_artwork()
+
+    assert calls == [("stat", {"remote_id": "video-0"}), ("list_files", {"dir_id": "42"})]
+    assert cloud_artwork.cached_ids() == set(file_ids)
+    assert drive.linked == 20
+
+
+@pytest.mark.parametrize("scenario", ["missing", "moved", "deleted", "found"])
+async def test_115_backfill_uses_actual_directory(db, drive, monkeypatch, scenario):
+    library_id, folder_id, account_id = await _library(db, backend="115")
+    file_id = await _cloud_row(db, library_id, folder_id, account_id)
+    calls = []
+
+    async def call(_account_id, method, *, priority, **args):
+        calls.append(method)
+        video = dv.RemoteFile(remote_id="f-video", name="片.mkv", size=4_000, parent_id="42")
+        if method == "stat":
+            if scenario == "deleted":
+                raise dv.NotFound("文件已删除")
+            return video
+        assert method == "list_files"
+        files = (video,)
+        if scenario in {"moved", "found"}:
+            files += (
+                dv.RemoteFile(remote_id="folder-poster", name="poster.jpg", size=len(_POSTER)),
+            )
+            drive.bodies["folder-poster"] = _POSTER
+        return dv.RemoteTree(
+            files=files,
+            path=(
+                dv.RemoteDir(remote_id=_FOLDER_DIR, name="电影"),
+                dv.RemoteDir(remote_id="42", name="新目录" if scenario == "moved" else "片名"),
+            ),
+        )
+
+    monkeypatch.setattr(cloud_sidecar.gateway, "call", call)
+    before = cloud_artwork.time.monotonic()
+    await cloud_artwork.backfill_cloud_artwork()
+    after = cloud_artwork.time.monotonic()
+    await cloud_artwork.backfill_cloud_artwork()
+
+    assert calls == (["stat"] if scenario == "deleted" else ["stat", "list_files"])
+    if scenario == "found":
+        assert drive.linked == 1
+        assert cloud_artwork.read(file_id).path.read_bytes() == _POSTER
+        return
+    assert drive.linked == 0
+    assert cloud_artwork.read(file_id) is None
+    assert before + 6 * 3600 <= cloud_artwork._art_failures[file_id][1] <= after + 6 * 3600

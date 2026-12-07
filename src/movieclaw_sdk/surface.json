@@ -651,6 +651,7 @@
         "ensure_dir": "(self, account: 'DriveAccount', parent_id: 'str', path: 'str') -> 'str'",
         "finish_upload": "(self, account: 'DriveAccount', state: 'dict[str, Any]') -> 'RemoteFile'",
         "list_dir": "(self, account: 'DriveAccount', dir_id: 'str') -> 'list[RemoteDir]'",
+        "list_files": "(self, account: 'DriveAccount', dir_id: 'str') -> 'RemoteTree'",
         "list_tree": "(self, account: 'DriveAccount', dir_id: 'str') -> 'RemoteTree'",
         "login_state": "(self, flow_id: 'str') -> 'LoginFlow'",
         "login_with_cookie": "(self, cookie_header: 'str') -> 'LoginResult'",
@@ -661,7 +662,13 @@
     },
     "kind": "registry",
     "stability": "experimental",
-    "version": "1.7"
+    "version": "1.8"
+  },
+  "drive-path-cache": {
+    "doc": "网盘插件自己的目录路径缓存",
+    "kind": "service",
+    "stability": "experimental",
+    "version": "1.0"
   },
   "host-ops": {
     "doc": "宿主操作：插件以自己的身份调用本进程的 OpenAPI 操作（按操作授权）",
